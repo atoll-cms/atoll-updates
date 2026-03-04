@@ -1,0 +1,37 @@
+name: Updates CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate channel manifests
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          required_top = {"channel", "generated_at", "releases"}
+          required_release = {"version", "artifact_url", "artifact_sha256", "signature_payload", "signature"}
+
+          for path in sorted(Path("channels").glob("*.json")):
+              data = json.loads(path.read_text(encoding="utf-8"))
+              missing = required_top - data.keys()
+              if missing:
+                  raise SystemExit(f"{path}: missing top-level keys: {sorted(missing)}")
+              if not isinstance(data["releases"], list):
+                  raise SystemExit(f"{path}: releases must be a list")
+              for idx, rel in enumerate(data["releases"]):
+                  miss = required_release - rel.keys()
+                  if miss:
+                      raise SystemExit(f"{path} release[{idx}] missing keys: {sorted(miss)}")
+          print("All channel manifests are valid")
+          PY
